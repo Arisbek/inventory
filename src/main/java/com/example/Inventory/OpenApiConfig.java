@@ -1,10 +1,9 @@
 package com.example.Inventory;
 
-
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class OpenApiConfig {
@@ -13,7 +12,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Inventory Management API")
-                        .description("API for managing inventory, products, and categories")
-                        .version("1.0"));
+                        .description("Products, stock and orders with concurrency-safe stock reservation")
+                        .version("2.0"));
     }
 }
