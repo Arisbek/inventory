@@ -10,4 +10,7 @@ public interface OrderRepository extends JpaRepository<CustomerOrder, Long> {
 
     @EntityGraph(attributePaths = "lines")
     Optional<CustomerOrder> findWithLinesById(Long id);
+
+    @EntityGraph(attributePaths = "lines")
+    Optional<CustomerOrder> findWithLinesByIdempotencyKey(String idempotencyKey);
 }

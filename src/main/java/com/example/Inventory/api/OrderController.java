@@ -5,6 +5,8 @@ import com.example.Inventory.api.Dtos.OrderRequest;
 import com.example.Inventory.api.Dtos.OrderResponse;
 import com.example.Inventory.service.OrderService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,10 +24,11 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse place(@Valid @RequestBody OrderRequest request) {
+    public OrderResponse place(@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
+                               @Valid @RequestBody OrderRequest request) {
         Map<Long, Integer> quantities = request.lines().stream()
                 .collect(Collectors.toMap(OrderLineRequest::productId, OrderLineRequest::quantity, Integer::sum));
-        return orders.placeOrder(quantities);
+        return orders.placeOrder(idempotencyKey, quantities);
     }
 
     @GetMapping("/{id}")

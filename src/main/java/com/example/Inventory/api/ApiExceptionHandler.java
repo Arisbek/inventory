@@ -1,5 +1,6 @@
 package com.example.Inventory.api;
 
+import com.example.Inventory.service.IdempotencyKeyReusedException;
 import com.example.Inventory.service.InsufficientStockException;
 import com.example.Inventory.service.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,6 +19,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(InsufficientStockException.class)
     public ProblemDetail insufficientStock(InsufficientStockException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ProblemDetail idempotencyKeyReused(IdempotencyKeyReusedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 

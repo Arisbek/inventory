@@ -13,6 +13,9 @@ public class CustomerOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "idempotency_key", nullable = false, unique = true, length = 100)
+    private String idempotencyKey;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -20,12 +23,23 @@ public class CustomerOrder {
     @OrderBy("id")
     private List<OrderLine> lines = new ArrayList<>();
 
+    protected CustomerOrder() {
+    }
+
+    public CustomerOrder(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
     public void addLine(Product product, int quantity) {
         lines.add(new OrderLine(this, product, quantity));
     }
 
     public Long getId() {
         return id;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
     }
 
     public Instant getCreatedAt() {
