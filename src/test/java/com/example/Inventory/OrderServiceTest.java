@@ -1,11 +1,16 @@
 package com.example.Inventory;
 
+import com.example.Inventory.domain.Inventory;
+import com.example.Inventory.repository.InventoryRepository;
+import com.example.Inventory.repository.OrderRepository;
 import com.example.Inventory.service.CatalogService;
 import com.example.Inventory.service.InsufficientStockException;
 import com.example.Inventory.service.OrderService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,9 +20,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class OrderServiceTest extends IntegrationTest {
 
@@ -26,6 +35,15 @@ class OrderServiceTest extends IntegrationTest {
 
     @Autowired
     OrderService orders;
+
+    @Autowired
+    OrderRepository orderRepository;
+
+    @Autowired
+    EntityManager entityManager;
+
+    @Autowired
+    TransactionTemplate transaction;
 
     Long categoryId;
 
@@ -44,6 +62,19 @@ class OrderServiceTest extends IntegrationTest {
         assertThat(results).filteredOn(ok -> !ok).hasSize(50);
         assertThat(stockOf(productId)).isZero();
         assertThat(jdbc.queryForObject("SELECT COALESCE(SUM(quantity), 0) FROM order_lines", Integer.class)).isEqualTo(50);
+    }
+
+    @Test
+    void sameOrdersWithoutLocksOversell() throws Exception {
+        Long productId = catalog.createProduct("Headphones", categoryId, 50).id();
+        OrderService unlockedOrders = new OrderService(inventoryWithoutLocks(), orderRepository);
+
+        List<Boolean> results = runConcurrently(100, i ->
+                transaction.executeWithoutResult(status -> unlockedOrders.placeOrder(Map.of(productId, 1))));
+
+        assertThat(results).filteredOn(ok -> ok).hasSizeGreaterThan(50);
+        assertThat(jdbc.queryForObject("SELECT SUM(quantity) FROM order_lines", Integer.class)).isGreaterThan(50);
+        assertThat(stockOf(productId)).isNotNegative();
     }
 
     @Test
@@ -79,6 +110,21 @@ class OrderServiceTest extends IntegrationTest {
         runConcurrently(20, i -> catalog.restock(productId, 5));
 
         assertThat(stockOf(productId)).isEqualTo(100);
+    }
+
+    private InventoryRepository inventoryWithoutLocks() {
+        CountDownLatch twoOrdersHaveRead = new CountDownLatch(2);
+        InventoryRepository unlocked = mock(InventoryRepository.class);
+        when(unlocked.lockAllByProductIds(anyCollection())).thenAnswer(call -> {
+            List<Inventory> items = entityManager
+                    .createQuery("select i from Inventory i where i.product.id in :ids order by i.product.id", Inventory.class)
+                    .setParameter("ids", call.getArgument(0))
+                    .getResultList();
+            twoOrdersHaveRead.countDown();
+            assertThat(twoOrdersHaveRead.await(10, TimeUnit.SECONDS)).isTrue();
+            return items;
+        });
+        return unlocked;
     }
 
     private static Map<Long, Integer> oneOfEach(Long first, Long second) {

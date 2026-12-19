@@ -22,6 +22,7 @@ Integration tests run against a real PostgreSQL in Docker (Testcontainers):
 | Test | What it proves |
 |---|---|
 | `concurrentOrdersNeverOversell` | 100 parallel orders, 50 in stock: exactly 50 succeed, stock ends at 0 |
+| `sameOrdersWithoutLocksOversell` | the same 100 orders with only the lock removed: more than 50 succeed, and the `CHECK` does not catch it |
 | `ordersLockingProductsInOppositeOrderDoNotDeadlock` | 100 parallel orders for `[A, B]` and `[B, A]` all complete |
 | `orderIsAllOrNothing` | a failed multi-product order leaves every stock unchanged |
 | `restockAddsToCurrentStock` | parallel restocks are not lost |
