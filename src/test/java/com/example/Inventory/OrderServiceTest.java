@@ -4,18 +4,23 @@ import com.example.Inventory.domain.Inventory;
 import com.example.Inventory.repository.InventoryRepository;
 import com.example.Inventory.repository.OrderRepository;
 import com.example.Inventory.service.CatalogService;
+import com.example.Inventory.service.IdempotencyKeyReusedException;
 import com.example.Inventory.service.InsufficientStockException;
 import com.example.Inventory.service.OrderService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,7 +61,7 @@ class OrderServiceTest extends IntegrationTest {
     void concurrentOrdersNeverOversell() throws Exception {
         Long productId = catalog.createProduct("Headphones", categoryId, 50).id();
 
-        List<Boolean> results = runConcurrently(100, i -> orders.placeOrder(Map.of(productId, 1)));
+        List<Boolean> results = runConcurrently(100, i -> orders.placeOrder(newKey(), Map.of(productId, 1)));
 
         assertThat(results).filteredOn(ok -> ok).hasSize(50);
         assertThat(results).filteredOn(ok -> !ok).hasSize(50);
@@ -70,7 +75,7 @@ class OrderServiceTest extends IntegrationTest {
         OrderService unlockedOrders = new OrderService(inventoryWithoutLocks(), orderRepository);
 
         List<Boolean> results = runConcurrently(100, i ->
-                transaction.executeWithoutResult(status -> unlockedOrders.placeOrder(Map.of(productId, 1))));
+                transaction.executeWithoutResult(status -> unlockedOrders.placeOrder(newKey(), Map.of(productId, 1))));
 
         assertThat(results).filteredOn(ok -> ok).hasSizeGreaterThan(50);
         assertThat(jdbc.queryForObject("SELECT SUM(quantity) FROM order_lines", Integer.class)).isGreaterThan(50);
@@ -82,7 +87,7 @@ class OrderServiceTest extends IntegrationTest {
         Long a = catalog.createProduct("Keyboard", categoryId, 1000).id();
         Long b = catalog.createProduct("Mouse", categoryId, 1000).id();
 
-        List<Boolean> results = runConcurrently(100, i -> orders.placeOrder(
+        List<Boolean> results = runConcurrently(100, i -> orders.placeOrder(newKey(),
                 i % 2 == 0 ? oneOfEach(a, b) : oneOfEach(b, a)));
 
         assertThat(results).containsOnly(true);
@@ -95,7 +100,7 @@ class OrderServiceTest extends IntegrationTest {
         Long a = catalog.createProduct("Monitor", categoryId, 5).id();
         Long b = catalog.createProduct("Cable", categoryId, 1).id();
 
-        assertThatThrownBy(() -> orders.placeOrder(Map.of(a, 2, b, 2)))
+        assertThatThrownBy(() -> orders.placeOrder(newKey(), Map.of(a, 2, b, 2)))
                 .isInstanceOf(InsufficientStockException.class);
 
         assertThat(stockOf(a)).isEqualTo(5);
@@ -110,6 +115,77 @@ class OrderServiceTest extends IntegrationTest {
         runConcurrently(20, i -> catalog.restock(productId, 5));
 
         assertThat(stockOf(productId)).isEqualTo(100);
+    }
+
+    @Test
+    void concurrentRetriesCreateOneOrder() throws Exception {
+        Long productId = catalog.createProduct("Laptop", categoryId, 50).id();
+        String key = newKey();
+        Set<Long> orderIds = ConcurrentHashMap.newKeySet();
+
+        List<Boolean> results = runConcurrently(100, i ->
+                orderIds.add(orders.placeOrder(key, Map.of(productId, 1)).id()));
+
+        assertThat(results).containsOnly(true);
+        assertThat(orderIds).hasSize(1);
+        assertThat(orderCount()).isEqualTo(1);
+        assertThat(stockOf(productId)).isEqualTo(49);
+    }
+
+    @Test
+    void retryReturnsOriginalOrderAfterStockRunsOut() {
+        Long productId = catalog.createProduct("Tablet", categoryId, 1).id();
+        String key = newKey();
+
+        Long first = orders.placeOrder(key, Map.of(productId, 1)).id();
+        Long retry = orders.placeOrder(key, Map.of(productId, 1)).id();
+
+        assertThat(retry).isEqualTo(first);
+        assertThat(stockOf(productId)).isZero();
+    }
+
+    @Test
+    void failedOrderDoesNotUseUpItsKey() {
+        Long productId = catalog.createProduct("Charger", categoryId, 0).id();
+        String key = newKey();
+
+        assertThatThrownBy(() -> orders.placeOrder(key, Map.of(productId, 1)))
+                .isInstanceOf(InsufficientStockException.class);
+        catalog.restock(productId, 1);
+        orders.placeOrder(key, Map.of(productId, 1));
+
+        assertThat(orderCount()).isEqualTo(1);
+        assertThat(stockOf(productId)).isZero();
+    }
+
+    @Test
+    void sameKeyForDifferentProductsCreatesOneOrder() throws Exception {
+        Long a = catalog.createProduct("Phone", categoryId, 100).id();
+        Long b = catalog.createProduct("Case", categoryId, 100).id();
+        String key = newKey();
+        Set<Long> orderedProducts = ConcurrentHashMap.newKeySet();
+
+        runConcurrently(20, i -> {
+            Long productId = i % 2 == 0 ? a : b;
+            try {
+                orders.placeOrder(key, Map.of(productId, 1));
+                orderedProducts.add(productId);
+            } catch (IdempotencyKeyReusedException | DataIntegrityViolationException e) {
+                return;
+            }
+        });
+
+        assertThat(orderedProducts).hasSize(1);
+        assertThat(orderCount()).isEqualTo(1);
+        assertThat(stockOf(a) + stockOf(b)).isEqualTo(199);
+    }
+
+    private int orderCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class);
+    }
+
+    private static String newKey() {
+        return UUID.randomUUID().toString();
     }
 
     private InventoryRepository inventoryWithoutLocks() {
@@ -155,11 +231,12 @@ class OrderServiceTest extends IntegrationTest {
             }));
         }
         start.countDown();
+        executor.shutdown();
+        assertThat(executor.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
         List<Boolean> results = new ArrayList<>();
         for (Future<Boolean> future : futures) {
             results.add(future.get());
         }
-        executor.shutdown();
         return results;
     }
 }

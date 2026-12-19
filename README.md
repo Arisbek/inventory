@@ -15,6 +15,15 @@ Two requests read `stock = 1` at the same moment, both see enough stock, both su
 - **All or nothing.** If any line of an order lacks stock, the transaction rolls back and no stock changes.
 - **Database guard.** A `CHECK (stock >= 0)` constraint makes the database reject negative stock even if the application has a bug.
 
+## Safe retries
+
+If a customer's connection drops after ordering, the client cannot know whether the order went through, so it retries. Without protection, the retry would create a second order.
+
+- **One key per purchase.** The client sends an `Idempotency-Key` header and reuses it when retrying. A retry returns the original order and takes no stock.
+- **Retries wait on the same row locks.** The key is checked after the stock rows are locked, so a parallel retry sees the order that the first request saved.
+- **Database guard.** A `UNIQUE` constraint allows one order per key, even when two requests use the same key for different products and so lock different rows.
+- **A failed order does not use up its key**, because the key is saved in the same transaction as the order.
+
 ## Tests
 
 Integration tests run against a real PostgreSQL in Docker (Testcontainers):
@@ -26,6 +35,11 @@ Integration tests run against a real PostgreSQL in Docker (Testcontainers):
 | `ordersLockingProductsInOppositeOrderDoNotDeadlock` | 100 parallel orders for `[A, B]` and `[B, A]` all complete |
 | `orderIsAllOrNothing` | a failed multi-product order leaves every stock unchanged |
 | `restockAddsToCurrentStock` | parallel restocks are not lost |
+| `concurrentRetriesCreateOneOrder` | 100 parallel requests with the same key: one order, stock reduced once |
+| `sameKeyForDifferentProductsCreatesOneOrder` | one key used for different products in parallel still gives one order |
+| `retryReturnsOriginalOrderAfterStockRunsOut` | a retry gets its order back even when nothing is left in stock |
+| `failedOrderDoesNotUseUpItsKey` | after a restock, the same key can be used again |
+| `retryWithSameKeyReturnsSameOrder` | the same rules over HTTP, with `400` for a missing or invalid key |
 | `placesOrderAndReportsStockErrors` | HTTP status codes: 201, 409, 400, 404 |
 
 ```bash
@@ -50,10 +64,10 @@ Swagger UI: http://localhost:8080/swagger-ui.html
 | `POST` | `/api/products` | create product with initial stock |
 | `GET` | `/api/products`, `/api/products/{id}` | list / get products with stock |
 | `POST` | `/api/products/{id}/restock` | add stock |
-| `POST` | `/api/orders` | place order (`409` if not enough stock) |
+| `POST` | `/api/orders` | place order, requires `Idempotency-Key` (`409` if not enough stock or the key was used for a different order) |
 | `GET` | `/api/orders/{id}` | get order |
 
 ```bash
-curl -X POST localhost:8080/api/orders -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/api/orders -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
   -d '{"lines":[{"productId":1,"quantity":2},{"productId":2,"quantity":1}]}'
 ```
