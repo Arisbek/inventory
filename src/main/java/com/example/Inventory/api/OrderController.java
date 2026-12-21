@@ -2,7 +2,7 @@ package com.example.Inventory.api;
 
 import com.example.Inventory.api.Dtos.OrderLineRequest;
 import com.example.Inventory.api.Dtos.OrderRequest;
-import com.example.Inventory.api.Dtos.OrderResponse;
+import com.example.Inventory.service.OrderDetails;
 import com.example.Inventory.service.OrderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -24,7 +24,7 @@ public class OrderController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse place(@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
+    public OrderDetails place(@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
                                @Valid @RequestBody OrderRequest request) {
         Map<Long, Integer> quantities = request.lines().stream()
                 .collect(Collectors.toMap(OrderLineRequest::productId, OrderLineRequest::quantity, Integer::sum));
@@ -32,7 +32,7 @@ public class OrderController {
     }
 
     @GetMapping("/{id}")
-    public OrderResponse get(@PathVariable Long id) {
+    public OrderDetails get(@PathVariable Long id) {
         return orders.getOrder(id);
     }
 }
