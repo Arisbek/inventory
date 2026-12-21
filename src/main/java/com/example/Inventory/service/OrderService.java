@@ -41,11 +41,7 @@ public class OrderService {
 
         CustomerOrder order = new CustomerOrder(idempotencyKey);
         for (Inventory item : items) {
-            Long productId = item.getProduct().getId();
-            int quantity = requested.get(productId);
-            if (item.getStock() < quantity) {
-                throw new InsufficientStockException(productId, quantity, item.getStock());
-            }
+            int quantity = requested.get(item.getProduct().getId());
             item.take(quantity);
             order.addLine(item.getProduct(), quantity);
         }

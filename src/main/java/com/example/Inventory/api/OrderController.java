@@ -25,7 +25,7 @@ public class OrderController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderDetails place(@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
-                               @Valid @RequestBody OrderRequest request) {
+                              @Valid @RequestBody OrderRequest request) {
         Map<Long, Integer> quantities = request.lines().stream()
                 .collect(Collectors.toMap(OrderLineRequest::productId, OrderLineRequest::quantity, Integer::sum));
         return orders.placeOrder(idempotencyKey, quantities);

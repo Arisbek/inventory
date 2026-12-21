@@ -37,6 +37,9 @@ public class Inventory {
     }
 
     public void take(int quantity) {
+        if (stock < quantity) {
+            throw new InsufficientStockException(product.getId(), quantity, stock);
+        }
         stock -= quantity;
     }
 }
