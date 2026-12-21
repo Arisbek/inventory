@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Entity
@@ -47,6 +48,6 @@ public class CustomerOrder {
     }
 
     public List<OrderLine> getLines() {
-        return lines;
+        return Collections.unmodifiableList(lines);
     }
 }

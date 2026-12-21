@@ -33,13 +33,21 @@ public class Inventory {
     }
 
     public void add(int quantity) {
+        requirePositive(quantity);
         stock += quantity;
     }
 
     public void take(int quantity) {
+        requirePositive(quantity);
         if (stock < quantity) {
             throw new InsufficientStockException(product.getId(), quantity, stock);
         }
         stock -= quantity;
+    }
+
+    private static void requirePositive(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Quantity must be positive: " + quantity);
+        }
     }
 }
