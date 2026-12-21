@@ -9,6 +9,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +28,9 @@ class OrderApiTest extends IntegrationTest {
 
     @Autowired
     CatalogService catalog;
+
+    @Autowired
+    DataSource dataSource;
 
     @Test
     void placesOrderAndReportsStockErrors() throws Exception {
@@ -73,6 +79,25 @@ class OrderApiTest extends IntegrationTest {
         mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lines\":[{\"productId\":%d,\"quantity\":1}]}".formatted(productId)))
                 .andExpect(status().isBadRequest());
+        assertThat(stockOf(productId)).isEqualTo(4);
+    }
+
+    @Test
+    void stuckLockReturns503AndRetrySucceeds() throws Exception {
+        Long categoryId = catalog.createCategory("Books").id();
+        Long productId = catalog.createProduct("Release It", categoryId, 5).id();
+
+        try (Connection stuck = dataSource.getConnection(); Statement statement = stuck.createStatement()) {
+            stuck.setAutoCommit(false);
+            statement.execute("SET LOCAL idle_in_transaction_session_timeout = '10s'");
+            statement.execute("SELECT * FROM inventory WHERE product_id = " + productId + " FOR UPDATE");
+
+            mvc.perform(order("key-1", productId, 1)).andExpect(status().isServiceUnavailable());
+
+            stuck.rollback();
+        }
+
+        mvc.perform(order("key-1", productId, 1)).andExpect(status().isCreated());
         assertThat(stockOf(productId)).isEqualTo(4);
     }
 
