@@ -9,6 +9,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.Collections;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -72,6 +74,47 @@ class OrderApiTest extends IntegrationTest {
                         .content("{\"lines\":[{\"productId\":%d,\"quantity\":1}]}".formatted(productId)))
                 .andExpect(status().isBadRequest());
         assertThat(stockOf(productId)).isEqualTo(4);
+    }
+
+    @Test
+    void rejectsInvalidOrderLines() throws Exception {
+        Long categoryId = catalog.createCategory("Books").id();
+        Long productId = catalog.createProduct("Clean Architecture", categoryId, 5).id();
+        String line = "{\"productId\":%d,\"quantity\":%s}";
+        String huge = line.formatted(productId, "2147483647");
+
+        expectBadOrder(huge + "," + huge + "," + line.formatted(productId, "3"));
+        expectBadOrder(line.formatted(productId, "1001"));
+        expectBadOrder(line.formatted(productId, "1.9"));
+        expectBadOrder("null");
+        expectBadOrder(String.join(",", Collections.nCopies(101, line.formatted(productId, "1"))));
+
+        assertThat(stockOf(productId)).isEqualTo(5);
+    }
+
+    @Test
+    void rejectsTooLongNamesAndTooLargeRestock() throws Exception {
+        Long categoryId = catalog.createCategory("Books").id();
+        Long productId = catalog.createProduct("Domain-Driven Design", categoryId, 5).id();
+
+        mvc.perform(json("/api/categories", "{\"name\":\"%s\"}".formatted("c".repeat(101))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json("/api/products", "{\"name\":\"%s\",\"categoryId\":%d,\"initialStock\":1}"
+                        .formatted("p".repeat(201), categoryId)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json("/api/products/" + productId + "/restock", "{\"quantity\":1000001}"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(stockOf(productId)).isEqualTo(5);
+    }
+
+    private void expectBadOrder(String lines) throws Exception {
+        mvc.perform(json("/api/orders", "{\"lines\":[%s]}".formatted(lines)).header("Idempotency-Key", "bad-order"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private static MockHttpServletRequestBuilder json(String path, String body) {
+        return post(path).contentType(MediaType.APPLICATION_JSON).content(body);
     }
 
     private static MockHttpServletRequestBuilder order(String key, Long productId, int quantity) {

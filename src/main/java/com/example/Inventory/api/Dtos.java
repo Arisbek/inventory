@@ -4,11 +4,13 @@ import com.example.Inventory.domain.Category;
 import com.example.Inventory.domain.CustomerOrder;
 import com.example.Inventory.domain.Inventory;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +19,7 @@ public final class Dtos {
     private Dtos() {
     }
 
-    public record CategoryRequest(@NotBlank String name) {
+    public record CategoryRequest(@NotBlank @Size(max = 100) String name) {
     }
 
     public record CategoryResponse(Long id, String name) {
@@ -26,10 +28,11 @@ public final class Dtos {
         }
     }
 
-    public record ProductRequest(@NotBlank String name, @NotNull Long categoryId, @PositiveOrZero int initialStock) {
+    public record ProductRequest(@NotBlank @Size(max = 200) String name, @NotNull Long categoryId,
+                                 @PositiveOrZero int initialStock) {
     }
 
-    public record RestockRequest(@Positive int quantity) {
+    public record RestockRequest(@Positive @Max(1_000_000) int quantity) {
     }
 
     public record ProductResponse(Long id, String name, Long categoryId, int stock) {
@@ -42,10 +45,10 @@ public final class Dtos {
         }
     }
 
-    public record OrderLineRequest(@NotNull Long productId, @Positive int quantity) {
+    public record OrderLineRequest(@NotNull Long productId, @Positive @Max(1_000) int quantity) {
     }
 
-    public record OrderRequest(@NotEmpty List<@Valid OrderLineRequest> lines) {
+    public record OrderRequest(@NotEmpty @Size(max = 100) List<@NotNull @Valid OrderLineRequest> lines) {
     }
 
     public record OrderLineResponse(Long productId, int quantity) {
