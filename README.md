@@ -31,7 +31,7 @@ If a customer's connection drops after ordering, the client cannot know whether 
 
 ## Tests
 
-Integration tests run against a real PostgreSQL in Docker (Testcontainers):
+Integration tests run against a real PostgreSQL in Docker (Testcontainers). `InventoryTest` is a plain unit test:
 
 | Test | What it proves |
 |---|---|
@@ -47,6 +47,7 @@ Integration tests run against a real PostgreSQL in Docker (Testcontainers):
 | `retryWithSameKeyReturnsSameOrder` | the same rules over HTTP, with `400` for a missing or invalid key |
 | `placesOrderAndReportsStockErrors` | HTTP status codes: 201, 409, 400, 404 |
 | `stuckLockReturns503AndRetrySucceeds` | an order stops waiting for a locked row, and a retry with the same key succeeds |
+| `cannotTakeMoreThanInStock` | the stock object itself refuses to go below zero |
 | `rejectsInvalidOrderLines` | overflowing, fractional, too large and `null` lines get `400` and take no stock |
 | `rejectsTooLongNamesAndTooLargeRestock` | input over the limits gets `400` |
 

@@ -1,8 +1,8 @@
 package com.example.Inventory.api;
 
 import com.example.Inventory.api.Dtos.CategoryRequest;
-import com.example.Inventory.api.Dtos.CategoryResponse;
 import com.example.Inventory.service.CatalogService;
+import com.example.Inventory.service.CategoryDetails;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -19,13 +19,13 @@ public class CategoryController {
     }
 
     @GetMapping
-    public List<CategoryResponse> list() {
+    public List<CategoryDetails> list() {
         return catalog.listCategories();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CategoryResponse create(@Valid @RequestBody CategoryRequest request) {
+    public CategoryDetails create(@Valid @RequestBody CategoryRequest request) {
         return catalog.createCategory(request.name());
     }
 }

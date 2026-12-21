@@ -1,7 +1,7 @@
 package com.example.Inventory.api;
 
+import com.example.Inventory.domain.InsufficientStockException;
 import com.example.Inventory.service.IdempotencyKeyReusedException;
-import com.example.Inventory.service.InsufficientStockException;
 import com.example.Inventory.service.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;

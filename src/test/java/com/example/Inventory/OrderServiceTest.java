@@ -1,11 +1,11 @@
 package com.example.Inventory;
 
+import com.example.Inventory.domain.InsufficientStockException;
 import com.example.Inventory.domain.Inventory;
 import com.example.Inventory.repository.InventoryRepository;
 import com.example.Inventory.repository.OrderRepository;
 import com.example.Inventory.service.CatalogService;
 import com.example.Inventory.service.IdempotencyKeyReusedException;
-import com.example.Inventory.service.InsufficientStockException;
 import com.example.Inventory.service.OrderService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,6 +1,5 @@
 package com.example.Inventory.service;
 
-import com.example.Inventory.api.Dtos.OrderResponse;
 import com.example.Inventory.domain.CustomerOrder;
 import com.example.Inventory.domain.Inventory;
 import com.example.Inventory.domain.OrderLine;
@@ -27,7 +26,7 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderResponse placeOrder(String idempotencyKey, Map<Long, Integer> quantities) {
+    public OrderDetails placeOrder(String idempotencyKey, Map<Long, Integer> quantities) {
         SortedMap<Long, Integer> requested = new TreeMap<>(quantities);
         List<Inventory> items = inventory.lockAllByProductIds(requested.keySet());
 
@@ -42,30 +41,26 @@ public class OrderService {
 
         CustomerOrder order = new CustomerOrder(idempotencyKey);
         for (Inventory item : items) {
-            Long productId = item.getProduct().getId();
-            int quantity = requested.get(productId);
-            if (item.getStock() < quantity) {
-                throw new InsufficientStockException(productId, quantity, item.getStock());
-            }
+            int quantity = requested.get(item.getProduct().getId());
             item.take(quantity);
             order.addLine(item.getProduct(), quantity);
         }
-        return OrderResponse.of(orders.save(order));
+        return OrderDetails.of(orders.save(order));
     }
 
-    private OrderResponse replay(CustomerOrder existing, Map<Long, Integer> requested) {
+    private OrderDetails replay(CustomerOrder existing, Map<Long, Integer> requested) {
         Map<Long, Integer> original = existing.getLines().stream()
                 .collect(Collectors.toMap(line -> line.getProduct().getId(), OrderLine::getQuantity));
         if (!original.equals(requested)) {
             throw new IdempotencyKeyReusedException(existing.getIdempotencyKey());
         }
-        return OrderResponse.of(existing);
+        return OrderDetails.of(existing);
     }
 
     @Transactional(readOnly = true)
-    public OrderResponse getOrder(Long id) {
+    public OrderDetails getOrder(Long id) {
         return orders.findWithLinesById(id)
-                .map(OrderResponse::of)
+                .map(OrderDetails::of)
                 .orElseThrow(() -> new NotFoundException("Order " + id + " not found"));
     }
 }
